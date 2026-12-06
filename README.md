@@ -1,77 +1,83 @@
 <div align="center">
 <h1>STEER-Mem</h1>
-<p>Policy-guided memory evolution with null-space constrained updates</p>
+<p>Plug-in policy learning and null-space constrained updates for memory systems</p>
 
-[![Tests](https://github.com/sameshimamami/STEER-Mem/actions/workflows/tests.yml/badge.svg)](https://github.com/sameshimamami/STEER-Mem/actions/workflows/tests.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
-![License](https://img.shields.io/badge/license-MIT-green)
+![PyTorch](https://img.shields.io/badge/backend-PyTorch-orange)
+[![Tests](https://github.com/tengfengsun/STEER-Mem/actions/workflows/tests.yml/badge.svg)](https://github.com/tengfengsun/STEER-Mem/actions/workflows/tests.yml)
 </div>
 
-## Overview
+## Scope
 
-STEER-Mem combines an eight-action memory policy, online subspace tracking, auditable optimizer-update projection, and provenance-aware memory operations. This research release is organized from the working remote reconstruction. It includes RGMem storage/retrieval components with attribution. It is not a claim of bit-for-bit reproduction of historical paper experiments.
+This repository contains the STEER-Mem method components: subspace tracking, stability scoring, an eight-action policy, optimizer-update projection, representation objectives and backend-independent action proposals. Supply your own frozen embeddings and memory-system interface.
 
-```mermaid
-flowchart LR
-    O[Observed evidence] --> E[Frozen text encoder]
-    E --> T[Subspace tracker]
-    E --> P[Memory policy]
-    T --> P
-    P --> A[Eight semantic actions]
-    A --> M[Provenance-aware memory stores]
-    M --> R[Retrieval and QA]
-    T --> U[Constrained policy update]
-    U --> P
-```
+The host application owns evidence extraction, memory storage, action execution, retrieval and language-model calls. The method receives tensors and optional structured evidence; it returns policy logits, semantic actions and constrained updates. No graph builder, database adapter, web service, API client, dataset loader, benchmark runner or evaluation pipeline is included.
 
-## Installation
+## Install
 
 ```bash
-python -m venv .venv
-# Activate the virtual environment for your operating system.
-python -m pip install --upgrade pip
+python -m pip install -e .
+# Optional method-level unit tests:
 python -m pip install -e ".[dev]"
+python -m pytest
 ```
 
-Install a CUDA-compatible PyTorch distribution for GPU experiments. Real encoders and the external RGMem services require the optional `encoder` and `services` extras; their original dependency snapshot is preserved in `docs/upstream_pyproject.toml`.
+PyTorch is the only runtime dependency. Install the appropriate PyTorch build for your hardware. Current method defaults use CPU float64 tensors; device support must be validated for your own host integration.
 
-## Offline quick start
+## Integrate with a memory system
 
-```bash
-python -m steer_mem.smoke --mock --no-api --no-gpu --output outputs/smoke
-python -m pytest tests_reconstruction -q
-python -m pytest experiments/layerwise/test_layerwise_policy.py -q
+```python
+import torch
+from steer_mem import ACTIONS, LayerwisePolicy, Tracker, TrackerConfig
+
+torch.manual_seed(17)
+d = 64  # Set to your frozen encoder's output dimension.
+tracker = Tracker(TrackerConfig(d=d, k=8, backend="online_lowrank"))
+policy = LayerwisePolicy(d=d, hidden=32)
+optimizer = torch.optim.AdamW(policy.parameters(), lr=0.02, weight_decay=0.01)
+
+# The host supplies the observed embedding, six auxiliary values and a
+# supervision label obtained without consulting evaluation answers.
+z = torch.randn(d, dtype=torch.float64)  # Tensor illustration, not an encoder.
+partition = tracker.update(z)
+aux = torch.zeros(6, dtype=torch.float64)
+x = policy.features(z, partition, aux)
+record = policy.learn(x, ACTIONS.index("Add"), partition.stable, optimizer)
+
+# Only offer actions that the host can legally execute for this observation.
+action, logits = policy.choose(x, allowed=["Keep", "Add"])
+# Execute `action` through your own memory backend.
 ```
 
-The smoke test uses six authored events, a mock encoder and extractive scoring. Its output is a mechanism check, not a benchmark score. Choose a fresh output directory for each run.
+The random tensor illustrates the tensor interface only; real use requires your frozen semantic encoder. A policy must receive appropriate supervision before choosing actions. A single update in this example is not evidence of a trained useful policy.
 
-## Two explicitly separated policy variants
+## Components
 
-| Variant | Entry | Direct constraints |
-|---|---|---|
-| Core reconstruction | `steer_mem/policy.py` | Three d-column blocks of the first affine weight's actual optimizer update |
-| Layerwise revision | `experiments/layerwise/layerwise_policy.py` | Both policy affine layers, including biases through augmented inputs, using layer-specific bases |
+| Module | Responsibility |
+|---|---|
+| `tracker.py`, `matching.py`, `scores.py` | Dense reference / online low-rank tracking, matched directions and temporal stability scores |
+| `subspaces.py` | Stable, contextual and residual partitions |
+| `policy.py` | Eight-action MLP and legacy first-weight-block constraints |
+| `projection.py` | Project actual optimizer deltas, including momentum and weight decay |
+| `layerwise.py` | Explicit layerwise policy constraints using layer-specific input bases |
+| `encoders.py` | Caller-supplied frozen-encoder contract and local representation module |
+| `objectives.py`, `trainer.py` | Representation objectives and observed-prefix training utilities |
+| `operations.py`, `pseudo_labels.py` | Pure record/action contracts, evidence-based proposals and transitions; no persistence |
 
-The layerwise revision is opt-in; importing or running the core does not automatically enable it. With d=3072 and hidden width32, the core first weight is32x9222 and the final weight is8x32. The augmented layerwise weights are32x9223 and8x33. Text encoders and language models are outside these projections. Finite protected probes do not establish whole-network or persona invariance. See [implementation notes](docs/implementation.md).
+## Semantic actions
 
-## Source layout
+Keep, Add, Update, Merge, Delete, Summary, Promote and Demote are policy decisions. Their abstract primitive mapping is Keep→DISCARD incoming, Add→INSERT, Update/Promote/Demote→UPDATE, Merge→MERGE, Delete→DISCARD with an evidence-backed tombstone, Summary→INSERT or UPDATE depending on its target. `operations.py` provides pure validation/transition functions; the host implements the actual effects.
 
-```text
-steer_mem/              policy, tracker, projection, objectives and execution
-experiments/layerwise/  explicitly revised all-policy-layer constraints and tests
-l0_memory/             upstream-derived observation memory
-l1_memory/             upstream-derived graph memory
-l2_retrieval/          upstream-derived retrieval interfaces
-tests_reconstruction/  offline regression tests
-configs/               protocol reference configuration
-```
+## Projection scope
 
-## Real data and API use
+For semantic dimension d and hidden width h, the policy input has3d+6 values; its affine weights have shapes h×(3d+6) and8×h. `Policy` constrains only the three d-column blocks of its first weight. `LayerwisePolicy` additionally constrains the output affine layer using its own hidden-input basis and includes biases through augmented inputs. With d=3072,h=32 the augmented weights are32×9223 and8×33.
 
-Obtain LOCOMO and PersonaMem from their original distributions; datasets, predictions, database snapshots, model weights and private credentials are excluded. Real services require your own databases, encoder weights and environment configuration. The portable offline example does not need them. `STEER_STORAGE_CONFIG` points to your local storage configuration when using LiveStore. The API budget ledger in `steer_mem/paid_api.py` must be configured explicitly before any paid experiment. No automatic experiment runner is started by installation or CI.
+For each augmented layer weight, the actual optimizer candidate delta is right-projected as `delta - (delta @ basis) @ basis.T`. Encoder/representation parameters are outside these policy constraints. The layerwise stable probes have zero auxiliary coordinates, leaving auxiliary first-layer columns free. Protected finite probes do not imply whole-input-space or persona invariance. See [method notes](docs/method.md).
 
-Historical paper scores, small diagnostic subsets, synthetic controls and revised-method results must be reported separately. No benchmark performance is claimed by this code release. Observed-prefix replay exists in the reconstruction and must not be described as a validated no-replay implementation.
+## Research status
 
-## Provenance and license
+This is a research reconstruction with an explicitly identified layerwise revision. `Trainer.train_refresh` uses full observed-prefix replay; it must not be described as a no-replay algorithm. Dense and online low-rank tracking are separately implemented, with the latter an approximation. Representation losses and policy projection have distinct optimization paths. Synthetic mathematical tests do not establish downstream QA improvements.
 
-See [source provenance](docs/source_provenance.json), [third-party notices](THIRD_PARTY_NOTICES.md), and the [MIT license](LICENSE). The upstream RGMem copyright notice is retained. Cite the corresponding papers when using their methods; publication metadata for STEER-Mem should be supplied by the authors rather than inferred from this repository.
+## License
+
+MIT; the existing copyright notice is preserved. The repository publishes method code only. No benchmark performance or external-system integration is claimed by this distribution.

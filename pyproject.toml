@@ -4,20 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "steer-mem"
-version = "0.1.0"
-description = "Policy-guided memory evolution with audited null-space update constraints"
+version = "0.2.0"
+description = "Plug-in memory policy, subspace tracking and null-space constrained updates"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {file = "LICENSE"}
-dependencies = ["numpy>=1.26", "torch>=2.2"]
+dependencies = ["torch>=2.2"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
-encoder = ["transformers>=4.51", "sentence-transformers>=4", "accelerate>=1", "tiktoken>=0.8"]
-services = ["fastapi>=0.115", "uvicorn>=0.34", "dashscope>=1.23", "openai>=1.93", "langchain-core>=0.3", "langchain-community>=0.3", "elasticsearch>=8.14,<9", "redis>=6.2", "supabase>=2.18", "langchain-neo4j>=0.4", "pydantic>=2.11", "python-dotenv>=1", "requests>=2.32", "tqdm>=4", "httpx>=0.28", "posthog>=4", "pytz>=2025", "tenacity>=9"]
 
 [tool.setuptools.packages.find]
-include = ["steer_mem*", "l0_memory*", "l1_memory*", "l2_retrieval*", "config*"]
+include = ["steer_mem*"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests_reconstruction", "experiments/layerwise"]
+testpaths = ["tests"]

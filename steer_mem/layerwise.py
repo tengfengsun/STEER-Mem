@@ -1,11 +1,10 @@
 """Revised policy-only layerwise constraints. Not historical STEER Full.
 
 Frozen semantic probes, not whole-space or encoder invariance. No paid API.
-This module lives outside core source so an ongoing frozen run is unaffected.
+Self-contained policy extension; no storage, retrieval or checkpoint backend.
 """
-from pathlib import Path
-import hashlib,os,torch
-from steer_mem.policy import Policy
+import torch
+from .policy import Policy
 
 REVISION='layerwise_policy_anchor_null_v1'
 
@@ -81,34 +80,3 @@ class LayerwisePolicy(Policy):
             'last_augmented_shape':[8,self.first.out_features+1],
             'first_auxiliary_columns':'3d:3d+6 remain free because all semantic probes have zero auxiliary coordinates',
             'encoder_and_representation':'outside this policy-only constraint'}
-
-def implementation_identity():return {'revision':REVISION,'implementation_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
-
-def _convert(engine):
-    # Constructing an equivalent module must not advance the experiment RNG.
-    rng=torch.get_rng_state()
-    try:new=LayerwisePolicy(engine.policy.d,engine.policy.first.out_features,engine.policy.projected_input)
-    finally:torch.set_rng_state(rng)
-    new.load_state_dict(engine.policy.state_dict());new.steps=engine.policy.steps
-    optimizer=torch.optim.AdamW(new.parameters(),lr=.02,weight_decay=.01);optimizer.load_state_dict(engine.optimizer.state_dict())
-    engine.policy=new;engine.optimizer=optimizer;engine.projection_revision=implementation_identity()
-    return engine
-
-def make_engine(*args,**kwargs):
-    from steer_mem.engine import Engine
-    return _convert(Engine(*args,**kwargs))
-
-def save_revision_checkpoint(engine,path):
-    from steer_mem.checkpoint import save
-    if not isinstance(engine.policy,LayerwisePolicy):raise ValueError('Wrong policy revision')
-    save(engine,path)
-    payload=torch.load(path,map_location='cpu',weights_only=True);payload['projection_revision']=implementation_identity()
-    path=Path(path);temporary=path.with_suffix(path.suffix+'.revision.tmp')
-    with temporary.open('wb') as f:torch.save(payload,f);f.flush();os.fsync(f.fileno())
-    os.replace(temporary,path)
-
-def restore_revision_checkpoint(engine,path):
-    from steer_mem.checkpoint import restore
-    payload=torch.load(path,map_location='cpu',weights_only=True)
-    if payload.get('projection_revision')!=implementation_identity():raise ValueError('Explicit revision/source migration required; historical or different-revision checkpoint refused')
-    restore(engine,path);return _convert(engine)
