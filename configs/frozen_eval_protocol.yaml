@@ -1,0 +1,73 @@
+status: PARTIAL_UNCONFIRMED_DO_NOT_EXECUTE
+phase6_full_pass: false
+paid_execution: false
+source_manifest: reports/dataset_manifest.json
+official_data_revisions:
+  personamem: a8076d5608c93ba2a28983cd78aa99b01a163ae7
+  locomo: 3eb6f2c585f5e1699204e3c3bdf7adc5c28cb376
+historical_answer_backbones:
+  PersonaMem:
+  - gpt-4o-mini
+  - gpt-4.1
+  LOCOMO:
+  - gpt-4o-mini
+  - gpt-4.1-mini
+historical_judge: gpt-4.1
+historical_repeats: 3
+historical_seeds: null
+embedding_released_settings:
+  L0:
+    model: text-embedding-3-large
+    dimensions: 3072
+  L1:
+    model: text-embedding-3-small
+    dimensions: 1536
+  historical_experiment_match_confirmed: false
+retrieval:
+  native_graph_threshold: 0.7
+  paper_graph_threshold: 0.5
+  threshold_choice_for_formal_run: null
+  per_entity_vector_limit: 5
+  top_k: 3
+  L0_core_fact_top_k: 5
+  L0_conclusion_top_k: 30
+  recency: 5
+  L0_mode: keyword_only
+  token_budget: null
+ingestion:
+  batch_size_released: 16
+  session_crossing_allowed: false
+  final_partial_flush: true
+  barrier_before_QA: true
+  system_role_conversion: null
+  LOCOMO_two_speaker_ownership: null
+  timestamp_conversion: null
+  caption: preserve official blip_caption; original RGMem rendering unconfirmed
+scoring:
+  PersonaMem: pinned official option parser parity tested; overall code-specific match
+    unconfirmed
+  LOCOMO_categories:
+  - 1
+  - 2
+  - 3
+  - 4
+  LOCOMO_excluded:
+  - 5
+  original_RGMem_judge_prompt_parser_failures: UNCONFIRMED
+  new_micro_definition: sum(per-question correctness)/N; not substituted for unidentified
+    historical Avg
+  category_macro: audit only
+  historical_Avg_formula: null
+development_seeds_proposed:
+- 17
+- 29
+- 43
+formal_seeds_frozen: false
+method_backend_frozen: false
+formal_rejection_reasons:
+- missing persona-generation original component and schedule settings
+- raw-to-RGMem clock/ownership conversion unconfirmed
+- semantic extraction/embedding not accepted
+- full-scope rebuild disabled; incremental original graph builder not accepted
+- retrieval token budget and historical Avg/judge failure semantics unconfirmed
+- no fresh paid authorization or complete price/usage plan
