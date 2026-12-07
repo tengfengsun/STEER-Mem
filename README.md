@@ -22,7 +22,7 @@ python -m pip install -e ".[dev]"
 python -m pytest
 ```
 
-PyTorch is the only runtime dependency. Install the appropriate PyTorch build for your hardware. Current method defaults use CPU float64 tensors; device support must be validated for your own host integration.
+The package uses PyTorch for tensor operations and SciPy for matching subspace directions through NumPy arrays. Install the appropriate PyTorch build for your hardware. Current method defaults use CPU float64 tensors; device support must be validated for your own host integration.
 
 ## Integrate with a memory system
 
